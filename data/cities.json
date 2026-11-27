@@ -1,0 +1,23 @@
+{
+ "nyc": {
+  "name": "New York City, NY",
+  "records": 6970,
+  "earliest": "2026-09-03T12:55:30",
+  "latest": "2026-11-25T01:35:25",
+  "dataset": "https://data.cityofnewyork.us/resource/erm2-nwe9.json"
+ },
+ "chicago": {
+  "name": "Chicago, IL",
+  "records": 0,
+  "earliest": null,
+  "latest": null,
+  "dataset": "https://data.cityofchicago.org/resource/uqhs-j723.json"
+ },
+ "sf": {
+  "name": "San Francisco, CA",
+  "records": 0,
+  "earliest": null,
+  "latest": null,
+  "dataset": "https://data.sf.gov/resource/vw6y-z8j6.json"
+ }
+}

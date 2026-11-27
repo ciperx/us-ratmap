@@ -1,0 +1,11 @@
+fetching nyc...
+  nyc: 6970 geocoded rodent complaints
+fetching chicago...
+  chicago: 0 geocoded rodent complaints
+fetching sf...
+  sf: 0 geocoded rodent complaints
+
+total 6970 records across 3 cities
+  New York City, NY: 6970 records, 2026-09-03T12:55:30 .. 2026-11-25T01:35:25
+  Chicago, IL: 0 records, ? .. ?
+  San Francisco, CA: 0 records, ? .. ?

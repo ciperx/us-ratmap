@@ -1,0 +1,207 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>US Rat Map — consolidated 311 rodent complaints</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<style>
+  :root { --bg:#0d1117; --panel:#161b22; --line:#30363d; --ink:#e6edf3; --dim:#8b949e; --accent:#58a6ff; }
+  * { box-sizing:border-box; }
+  html,body { margin:0; height:100%; background:var(--bg); color:var(--ink);
+    font:14px/1.5 ui-sans-serif,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif; }
+  #app { display:flex; height:100%; }
+  #side { width:330px; flex:0 0 330px; background:var(--panel); border-right:1px solid var(--line);
+    padding:16px; overflow-y:auto; }
+  #map { flex:1; }
+  h1 { font-size:16px; margin:0 0 2px; letter-spacing:-.01em; }
+  .sub { color:var(--dim); font-size:12px; margin-bottom:16px; }
+  fieldset { border:0; padding:0; margin:0 0 16px; }
+  legend { font-size:11px; text-transform:uppercase; letter-spacing:.08em; color:var(--dim); margin-bottom:7px; }
+  label { display:flex; align-items:center; gap:7px; padding:3px 0; cursor:pointer; font-size:13px; }
+  input[type=date],select,button { width:100%; background:#0d1117; color:var(--ink);
+    border:1px solid var(--line); border-radius:6px; padding:7px 9px; font:inherit; }
+  button { background:var(--accent); color:#04121f; border:0; font-weight:600; cursor:pointer; margin-top:4px; }
+  button:hover { filter:brightness(1.1); }
+  button.ghost { background:transparent; color:var(--ink); border:1px solid var(--line); font-weight:500; }
+  .stat { display:flex; justify-content:space-between; padding:5px 0; border-bottom:1px solid var(--line); font-size:12px; }
+  .stat b { font-variant-numeric:tabular-nums; }
+  .row { display:flex; gap:8px; }
+  .note { font-size:11px; color:var(--dim); line-height:1.45; margin-top:10px; }
+  .leaflet-popup-content { margin:9px 12px; font-size:12px; }
+  .leaflet-popup-content b { display:block; margin-bottom:3px; }
+  .legend-dot { display:inline-block; width:9px; height:9px; border-radius:50%; margin-right:3px; }
+</style>
+</head>
+<body>
+<div id="app">
+  <aside id="side">
+    <h1>US Rat Map</h1>
+    <div class="sub">311 rodent complaints, geocoded</div>
+
+    <fieldset>
+      <legend>Cities</legend>
+      <div id="cityList"></div>
+    </fieldset>
+
+    <fieldset>
+      <legend>Date range</legend>
+      <label style="display:block;margin-bottom:6px">From
+        <input type="date" id="from">
+      </label>
+      <label style="display:block">To
+        <input type="date" id="to">
+      </label>
+    </fieldset>
+
+    <fieldset>
+      <legend>Complaint type</legend>
+      <select id="type">
+        <option value="">All rodent complaints</option>
+        <option value="rat_sighting">Rat sighting</option>
+        <option value="rodent_baiting">Rodent baiting</option>
+        <option value="rodent_inspection">Rodent inspection</option>
+        <option value="rodent_complaint">Other rodent</option>
+      </select>
+    </fieldset>
+
+    <button id="apply">Apply filters</button>
+    <button id="csv" class="ghost">Download CSV</button>
+
+    <div id="stats" style="margin-top:16px"></div>
+
+    <p class="note">
+      Complaint volume does not measure the actual rat population — reporting effort,
+      city size and 311 access vary widely. Records missing coordinates are excluded
+      from the map but counted in the dataset totals.
+    </p>
+  </aside>
+  <div id="map"></div>
+</div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+const COLORS = { rat_sighting:'#f85149', rodent_baiting:'#d29922',
+                 rodent_inspection:'#3fb950', rodent_complaint:'#58a6ff' };
+
+let DATA = null, records = [], map, layer, byCity = {};
+
+const $ = (id) => document.getElementById(id);
+const fmt = (n) => n.toLocaleString('en-US');
+
+async function boot() {
+  const res = await fetch('data/rats.json');
+  DATA = await res.json();
+  records = DATA.records || [];
+
+  byCity = {};
+  for (const r of records) byCity[r.city] = (byCity[r.city] || 0) + 1;
+
+  const dates = records.map(r => r.complaint_date).filter(Boolean).sort();
+  if (dates.length) {
+    $('from').value = dates[0].slice(0, 10);
+    $('to').value = dates[dates.length - 1].slice(0, 10);
+    $('from').min = dates[0].slice(0, 10);
+    $('to').max = dates[dates.length - 1].slice(0, 10);
+  }
+
+  const list = $('cityList');
+  for (const [code, n] of Object.entries(byCity).sort((a, b) => b[1] - a[1])) {
+    const name = (DATA.cities?.[code]?.name) || code;
+    const id = 'c_' + code;
+    list.insertAdjacentHTML('beforeend',
+      `<label><input type="checkbox" id="${id}" value="${code}" checked> ${name} <span style="color:var(--dim);margin-left:auto">${fmt(n)}</span></label>`);
+  }
+
+  map = L.map('map', { preferCanvas: true, worldCopyJump: true })
+         .setView([39.5, -96], 4);
+  L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
+    attribution: '&copy; OpenStreetMap &copy; CARTO', maxZoom: 19,
+  }).addTo(map);
+  layer = L.layerGroup().addTo(map);
+
+  $('apply').onclick = render;
+  $('csv').onclick = downloadCsv;
+  render();
+}
+
+function current() {
+  const picked = new Set([...document.querySelectorAll('#cityList input:checked')].map(i => i.value));
+  const from = $('from').value ? new Date($('from').value + 'T00:00:00Z') : null;
+  const to = $('to').value ? new Date($('to').value + 'T23:59:59Z') : null;
+  const type = $('type').value;
+  return records.filter(r => {
+    if (!picked.has(r.city)) return false;
+    if (type && r.standard_type !== type) return false;
+    if (from || to) {
+      const d = r.complaint_date ? new Date(r.complaint_date) : null;
+      if (!d) return false;
+      if (from && d < from) return false;
+      if (to && d > to) return false;
+    }
+    return true;
+  });
+}
+
+function render() {
+  const rows = current();
+  layer.clearLayers();
+
+  const groups = {};
+  for (const r of rows) {
+    const k = r.standard_type + '|' + r.city;
+    (groups[k] = groups[k] || []).push(r);
+  }
+
+  let shown = 0;
+  for (const [k, group] of Object.entries(groups)) {
+    const [type, city] = k.split('|');
+    const color = COLORS[type] || '#8b949e';
+    const marker = L.circleMarker([group[0].lat, group[0].lon], {
+      radius: Math.min(4 + Math.sqrt(group.length) / 3, 16),
+      color, fillColor: color, fillOpacity: .45, weight: 1,
+    });
+    marker.bindPopup(
+      `<b>${city} — ${type.replace(/_/g, ' ')}</b>` +
+      `${fmt(group.length)} complaints` +
+      `<br><span style="color:#8b949e">${group[0].complaint_date?.slice(0,10) || 'date unknown'}</span>`);
+    marker.addTo(layer);
+    shown += group.length;
+  }
+
+  const byType = {};
+  for (const r of rows) byType[r.standard_type] = (byType[r.standard_type] || 0) + 1;
+  const cities = new Set(rows.map(r => r.city)).size;
+  const dates = rows.map(r => r.complaint_date).filter(Boolean).sort();
+
+  $('stats').innerHTML =
+    `<div class="stat"><span>Records shown</span><b>${fmt(shown)}</b></div>` +
+    `<div class="stat"><span>Cities</span><b>${cities}</b></div>` +
+    `<div class="stat"><span>Earliest</span><b>${dates[0]?.slice(0,10) || '—'}</b></div>` +
+    `<div class="stat"><span>Latest</span><b>${dates[dates.length-1]?.slice(0,10) || '—'}</b></div>` +
+    Object.entries(byType).sort((a,b)=>b[1]-a[1]).map(([t,n]) =>
+      `<div class="stat"><span><span class="legend-dot" style="background:${COLORS[t]||'#8b949e'}"></span>${t.replace(/_/g,' ')}</span><b>${fmt(n)}</b></div>`
+    ).join('');
+}
+
+function downloadCsv() {
+  const rows = current();
+  if (!rows.length) return;
+  const cols = ['city','city_name','complaint_date','lat','lon','standard_type',
+                'native_type','native_detail','status','source_dataset'];
+  const esc = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+  const csv = [cols.join(',')]
+    .concat(rows.map(r => cols.map(c => esc(r[c])).join(',')))
+    .join('\n');
+  const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = `rat-complaints-${$('from').value}_${$('to').value}.csv`;
+  a.click();
+  URL.revokeObjectURL(a.href);
+}
+
+boot();
+</script>
+</body>
+</html>
