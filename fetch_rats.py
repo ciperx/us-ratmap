@@ -29,6 +29,7 @@ UA = {'user-agent': 'ratmap/1.0 (+https://github.com)'}
 # value filter that keeps rodent complaints. Coordinates are read per city.
 CITIES: dict[str, dict] = {
     'nyc': {
+        'verified_live': True,
         'name': 'New York City, NY',
         'endpoint': 'https://data.cityofnewyork.us/resource/erm2-nwe9.json',
         'where': "complaint_type like '%Rodent%'",
@@ -40,7 +41,7 @@ CITIES: dict[str, dict] = {
         'date_format': 'iso',
         'flag': 'Rodent',
     },
-    'chicago': {
+    'chicago': {  # unverified — excluded by default
         'name': 'Chicago, IL',
         'endpoint': 'https://data.cityofchicago.org/resource/uqhs-j723.json',
         'where': None,
@@ -51,7 +52,7 @@ CITIES: dict[str, dict] = {
         'lon': 'longitude',
         'date_format': 'iso',
     },
-    'sf': {
+    'sf': {  # unverified — excluded by default
         'name': 'San Francisco, CA',
         'endpoint': 'https://data.sf.gov/resource/vw6y-z8j6.json',
         'where': ("(service_details like '%Rat%' OR service_details like '%Rodent%' "
@@ -63,7 +64,7 @@ CITIES: dict[str, dict] = {
         'lon': 'long',
         'date_format': 'iso',
     },
-    'boston': {
+    'boston': {  # unverified — excluded by default
         'name': 'Boston, MA',
         'endpoint': 'https://data.boston.gov/api/3/action/datastore_search_sql',
         'sql': None,  # filled per query
@@ -75,7 +76,7 @@ CITIES: dict[str, dict] = {
         'date_format': 'iso',
         'ckan': 'b7a2b1a3dd3e4c2c9a1c1a4b6b1e6c1a_0',
     },
-    'austin': {
+    'austin': {  # unverified — excluded by default
         'name': 'Austin, TX',
         'endpoint': 'https://data.austintexas.gov/resource/xwdj-i9he.json',
         'where': ("(sr_type_desc like '%Rodent%' OR sr_type_desc like '%Rat%')"),
@@ -86,7 +87,7 @@ CITIES: dict[str, dict] = {
         'lon': 'sr_location_long',
         'date_format': 'iso',
     },
-    'dc': {
+    'dc': {  # unverified — excluded by default
         'name': 'Washington, DC',
         'endpoint': 'https://maps2.dcgis.dc.gov/dcgis/rest/services/DCGIS_DATA/'
                     'ServiceRequests_WebMercator/MapServer/1/query',
@@ -248,7 +249,7 @@ def main() -> None:
     a = ap.parse_args()
 
     since = (datetime.now(timezone.utc) - timedelta(days=a.days)).strftime('%Y-%m-%dT00:00:00')
-    wanted = a.city or [c for c in CITIES if c != 'boston']
+    wanted = a.city or [c for c in CITIES if CITIES[c].get('verified_live')]
 
     OUT.mkdir(parents=True, exist_ok=True)
     all_rows: list[dict] = []
