@@ -115,8 +115,8 @@ async function boot() {
 
   map = L.map('map', { preferCanvas: true, worldCopyJump: true })
          .setView([39.5, -96], 4);
-  L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
-    attribution: '&copy; OpenStreetMap &copy; CARTO', maxZoom: 19,
+  L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+    attribution: '&copy; OpenStreetMap contributors', maxZoom: 19,
   }).addTo(map);
   layer = L.layerGroup().addTo(map);
 
@@ -147,27 +147,23 @@ function render() {
   const rows = current();
   layer.clearLayers();
 
-  const groups = {};
+  // One dot per complaint — the whole point of a map is the spatial pattern.
   for (const r of rows) {
-    const k = r.standard_type + '|' + r.city;
-    (groups[k] = groups[k] || []).push(r);
+    const color = COLORS[r.standard_type] || '#8b949e';
+    L.circleMarker([r.lat, r.lon], {
+      radius: 3, color: 'transparent', fillColor: color, fillOpacity: .55,
+    }).bindPopup(
+      `<b>${r.city_name || r.city} — ${(r.standard_type || '').replace(/_/g, ' ')}</b>` +
+      `${(r.native_detail || r.native_type || '').slice(0, 60)}<br>` +
+      `<span style="color:#8b949e">${(r.complaint_date || '').slice(0, 10)}</span>`
+    ).addTo(layer);
   }
-
-  let shown = 0;
-  for (const [k, group] of Object.entries(groups)) {
-    const [type, city] = k.split('|');
-    const color = COLORS[type] || '#8b949e';
-    const marker = L.circleMarker([group[0].lat, group[0].lon], {
-      radius: Math.min(4 + Math.sqrt(group.length) / 3, 16),
-      color, fillColor: color, fillOpacity: .45, weight: 1,
-    });
-    marker.bindPopup(
-      `<b>${city} — ${type.replace(/_/g, ' ')}</b>` +
-      `${fmt(group.length)} complaints` +
-      `<br><span style="color:#8b949e">${group[0].complaint_date?.slice(0,10) || 'date unknown'}</span>`);
-    marker.addTo(layer);
-    shown += group.length;
-  }
+  const shown = rows.length;
+  const center = rows.length
+    ? [rows.reduce((a, r) => a + r.lat, 0) / rows.length,
+       rows.reduce((a, r) => a + r.lon, 0) / rows.length]
+    : [39.5, -96];
+  map.setView(center, rows.length ? 11 : 4);
 
   const byType = {};
   for (const r of rows) byType[r.standard_type] = (byType[r.standard_type] || 0) + 1;
